@@ -28,13 +28,20 @@ BACKTEST_START = "2016-08-03"
 def fetch_index_data(code, market="sh", start_date="20100101"):
     try:
         if code == "H30269":
-            df = ak.stock_zh_index_hist_csindex(symbol=code, start_date=start_date, end_date=datetime.now().strftime("%Y%m%d"))
+            data = ak.index_hist_csindex(
+                symbol=code,
+                start_date=start_date,
+                end_date=datetime.now().strftime("%Y%m%d"),
+            )
         else:
-            symbol = f"sz{code}" if market == "sz" else f"sh{code}"
-            df = ak.stock_zh_index_daily(symbol=symbol)
-        return df
-    except Exception as e:
-        return None
+            prefix = "sz" if market == "sz" else "sh"
+            data = ak.index_zh_daily_sina(symbol=f"{prefix}{code}")
+    except Exception as exc:
+        raise RuntimeError(f"AKShare 获取指数 {code} 失败") from exc
+
+    if data is None or data.empty:
+        raise RuntimeError(f"AKShare 返回空数据（指数 {code}）")
+    return data
 
 def normalize(df, date_col, close_col, open_col=None):
     cols = [date_col, close_col]
