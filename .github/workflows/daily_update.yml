@@ -2,22 +2,8 @@ name: 每日更新监控数据
 
 on:
   schedule:
-    # 固定时点，北京时间。GitHub 定时任务会丢跑/延迟（实测延迟可达 4-7 小时），
-    # 故收盘后密集排多个时点做重试，命中率优先；每次运行都会重新生成并提交页面（幂等）。
-    - cron: "0 0 * * *"     # 08:00 晨间
-    - cron: "30 7 * * *"    # 15:30 收盘
-    - cron: "5 8 * * *"     # 16:05
-    - cron: "35 8 * * *"    # 16:35
-    - cron: "5 9 * * *"     # 17:05
-    - cron: "35 9 * * *"    # 17:35
-    - cron: "5 10 * * *"    # 18:05
-    - cron: "35 10 * * *"   # 18:35
-    - cron: "5 11 * * *"    # 19:05
-    - cron: "5 12 * * *"    # 20:05
-    - cron: "5 13 * * *"    # 21:05
-    - cron: "5 14 * * *"    # 22:05
-    - cron: "5 15 * * *"    # 23:05
-    - cron: "5 16 * * *"    # 次日 00:05
+    # UTC 周一至周五 08:35，对应北京时间 16:35。
+    - cron: "35 8 * * 1-5"
   workflow_dispatch:
 
 permissions:
@@ -34,21 +20,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: 设置 Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
-          python-version: "3.10"
+          python-version: "3.12"
 
       - name: 安装依赖
         run: |
           sudo apt-get update && sudo apt-get install -y fonts-noto-cjk fontconfig
           fc-cache -f -v
-          pip install akshare pandas numpy matplotlib
+          python -m pip install "akshare>=1.20.60,<2" "pandas>=2.2.2,<3" "numpy<3" "matplotlib<4"
 
       - name: 生成监控页面
-        run: python .github/workflows/generate_page.py
+        shell: python
+        run: |
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          page = Path("public/index.html")
+          previous_mtime = page.stat().st_mtime_ns if page.is_file() else None
+          subprocess.run([sys.executable, "-u", ".github/workflows/generate_page.py"], check=True)
+          if not page.is_file() or page.stat().st_size == 0 or page.stat().st_mtime_ns == previous_mtime:
+              sys.exit("本次未生成新的 public/index.html。请查看上方的 AKShare 取数或回测错误。")
 
       - name: 同步完整 index.html 到 main 分支（供 EdgeOne Pages 检出）
         run: |
@@ -64,7 +60,7 @@ jobs:
           fi
 
       - name: 上传 Pages 制品
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: ./public
 
